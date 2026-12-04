@@ -7,28 +7,76 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lil' Shorty">
 <meta name="theme-color" content="#EEF2EC">
-<style>body{margin:0;background:#EEF2EC;color:#2E3A34;font:600 16px system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}</style>
+<style>
+body{margin:0;background:#EEF2EC;color:#2E3A34;font:600 16px system-ui,sans-serif;display:flex;flex-direction:column;gap:14px;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+#again{display:none;font:600 15px system-ui,sans-serif;color:#fff;background:#5E8C74;border:0;border-radius:999px;padding:12px 22px;cursor:pointer}
+</style>
 </head>
 <body>
 <p id="m">Lil' Shorty is on its way…</p>
+<button id="again" type="button" onclick="location.reload()">Try again</button>
 <script>
 // Loads the app from its Google back end without any Google sign-in,
 // so it opens in any browser whatever accounts are signed in.
 (function () {
   var API = 'https://script.google.com/macros/s/AKfycbw62GF4mh3kGCR7zJtAAtqrOffGr6RgVSS3qh563uLUMY6YRGx6wurntl2DNSmaX-GFTw/exec';
   var KEY = 'ls_app_html';
-  function show(h) { document.open(); document.write(h); document.close(); }
+  var shown = false;
+  function say(t) { var m = document.getElementById('m'); if (m) m.textContent = t; }
   function keep(h) { try { localStorage.setItem(KEY, h); } catch (e) {} }
-  function load() {
-    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'getAppHtml', args: [] }), credentials: 'omit' })
-      .then(function (r) { return r.json(); })
-      .then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; });
+  // Write the app on a fresh task (not inside a promise callback); Safari is happier.
+  function show(h) {
+    if (shown) return; shown = true;
+    setTimeout(function () { document.open(); document.write(h); document.close(); }, 0);
   }
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  // One request, with a hard time limit so a stalled connection never hangs the page.
+  function once(ms) {
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer;
+    var req = fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ fn: 'getAppHtml', args: [] }),
+      credentials: 'omit', cache: 'no-store', redirect: 'follow',
+      signal: ctl ? ctl.signal : undefined
+    }).then(function (r) { return r.text(); }).then(function (t) {
+      var j = JSON.parse(t);
+      if (!j.ok) throw new Error(j.error || 'error');
+      return j.data;
+    });
+    var limit = new Promise(function (_, rej) {
+      timer = setTimeout(function () { if (ctl) ctl.abort(); rej(new Error('timeout')); }, ms);
+    });
+    return Promise.race([req, limit]).then(
+      function (h) { clearTimeout(timer); return h; },
+      function (e) { clearTimeout(timer); throw e; });
+  }
+  // Up to three tries, each given longer.
+  function load(n) {
+    return once([10000, 15000, 20000][n]).catch(function (e) {
+      if (n >= 2) throw e;
+      say('Still on its way…');
+      return wait(700).then(function () { return load(n + 1); });
+    });
+  }
+  // If Safari restores this page from its back/forward cache mid-load, start over.
+  window.addEventListener('pageshow', function (e) { if (e.persisted && !shown) location.reload(); });
+
   var cached = null;
   try { cached = localStorage.getItem(KEY); } catch (e) {}
-  if (cached) { show(cached); load().then(keep).catch(function () {}); return; }
-  load().then(function (h) { keep(h); show(h); }).catch(function () {
-    document.getElementById('m').textContent = "Couldn't reach Lil' Shorty. Check your connection and refresh.";
+  var fresh = load(0);
+  fresh.then(keep, function () {});
+
+  if (cached) {
+    // Prefer the newest version if it arrives quickly; otherwise open the saved copy.
+    Promise.race([fresh, wait(2500).then(function () { return null; })])
+      .then(function (h) { show(h || cached); }, function () { show(cached); });
+    return;
+  }
+  fresh.then(show, function () {
+    say("Couldn't reach Lil' Shorty just now. Check your connection and try again.");
+    document.getElementById('again').style.display = 'inline-block';
   });
 })();
 </script>
