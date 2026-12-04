@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Lil' Shorty</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lil' Shorty">
+<meta name="theme-color" content="#EEF2EC">
+<style>body{margin:0;background:#EEF2EC;color:#2E3A34;font:600 16px system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}</style>
+</head>
+<body>
+<p id="m">Lil' Shorty is on its way…</p>
+<script>
+// Loads the app from its Google back end without any Google sign-in,
+// so it opens in any browser whatever accounts are signed in.
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbw62GF4mh3kGCR7zJtAAtqrOffGr6RgVSS3qh563uLUMY6YRGx6wurntl2DNSmaX-GFTw/exec';
+  var KEY = 'ls_app_html';
+  function show(h) { document.open(); document.write(h); document.close(); }
+  function keep(h) { try { localStorage.setItem(KEY, h); } catch (e) {} }
+  function load() {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: 'getAppHtml', args: [] }), credentials: 'omit' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { if (!j.ok) throw new Error(j.error); return j.data; });
+  }
+  var cached = null;
+  try { cached = localStorage.getItem(KEY); } catch (e) {}
+  if (cached) { show(cached); load().then(keep).catch(function () {}); return; }
+  load().then(function (h) { keep(h); show(h); }).catch(function () {
+    document.getElementById('m').textContent = "Couldn't reach Lil' Shorty. Check your connection and refresh.";
+  });
+})();
+</script>
+</body>
+</html>
